@@ -23,7 +23,7 @@ LIB="$STAGE/usr/lib/$PKG"
 DOC="$STAGE/usr/share/doc/$PKG"
 install -d "$LIB/tools" "$STAGE/usr/bin" "$STAGE/usr/share/applications" "$DOC" "$STAGE/DEBIAN"
 
-install -m644 paths.py dictate.py gui.py firstrun.py _env.sh requirements.lock "$LIB/"
+install -m644 paths.py dictate.py gui.py firstrun.py downloader.py _env.sh requirements.lock "$LIB/"
 install -m755 stenographist stenographist-tuning run.sh convert-model.sh "$LIB/"
 install -m644 tools/tuning.py tools/tuning_gui.py tools/compare_models.py tools/review_clips.py \
   tools/reading_script.txt "$LIB/tools/"

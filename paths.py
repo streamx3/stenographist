@@ -46,6 +46,15 @@ MODELS_DIR = _checkout_or(ROOT / "models", DATA_DIR / "models")
 CACHE_DIR = _checkout_or(ROOT / ".ov_cache", _xdg("XDG_CACHE_HOME", ".cache") / APP / "ov")
 
 
+def model_dir(name: str) -> Path:
+    """'small-int8' -> <models>/whisper-small-int8-ov"""
+    return MODELS_DIR / f"whisper-{name}-ov"
+
+
+def have_model(name: str) -> bool:
+    return (model_dir(name) / "openvino_encoder_model.xml").exists()
+
+
 def legacy_running() -> bool:
     """True while the app still runs under its old name (it holds whisper-live.lock)."""
     try:

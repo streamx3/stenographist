@@ -41,18 +41,20 @@ def notify(msg: str) -> None:
 
 # --------------------------------------------------------------------------- model / engine
 
+class ModelMissing(RuntimeError):
+    """The model isn't downloaded. Models are only ever downloaded when you pick them in the downloader."""
+
+
 def resolve_model(name: str) -> Path:
-    """'small-int8' -> models/whisper-small-int8-ov (downloaded from HF OpenVINO/ if missing)."""
+    """'small-int8' -> <models>/whisper-small-int8-ov. Never downloads anything: see downloader.py."""
     p = Path(name).expanduser()
     if p.is_dir():
         return p
     short = name.removeprefix("OpenVINO/").removeprefix("whisper-").removesuffix("-ov")
-    repo = f"OpenVINO/whisper-{short}-ov"
     local = MODELS_DIR / f"whisper-{short}-ov"
     if not (local / "openvino_encoder_model.xml").exists():
-        log(f"downloading {repo} -> {local}")
-        from huggingface_hub import snapshot_download
-        snapshot_download(repo, local_dir=local)
+        raise ModelMissing(f"{short} isn't downloaded. Download it: stenographist --models  "
+                           f"(or: stenographist --models --get {short})")
     return local
 
 
@@ -455,8 +457,11 @@ def main() -> None:
     if args.file:
         args.typer, args.start_on, args.hotkey = "print", True, None
 
-    asr = Transcriber(args.model, args.device, args.language, "translate" if args.translate else "transcribe",
-                      args.prompt, args.beams, block_russian=not args.allow_russian)
+    try:
+        asr = Transcriber(args.model, args.device, args.language, "translate" if args.translate else "transcribe",
+                          args.prompt, args.beams, block_russian=not args.allow_russian)
+    except ModelMissing as e:
+        sys.exit(str(e))
     seg = Segmenter(args.silence, args.max_utterance, 0.3, args.vad_threshold)
 
     active = threading.Event()

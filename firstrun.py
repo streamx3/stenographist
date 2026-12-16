@@ -9,7 +9,8 @@
      unmodified and sha256-checked, unpacked into ~/.local/share/stenographist/gpu-runtime. No root needed, and the
      system's driver is untouched. (Ubuntu 24.04's own, 23.43, is too old for OpenVINO 2026.)
 
-Speech models are downloaded later by the app, the first time each one is used.
+Speech models are never downloaded on their own: afterwards the app opens the model downloader, where you pick
+which ones to get (downloader.py).
 
 Runs with the system Python (/usr/bin/python3, which has the GTK bindings). Exits 0 once everything is ready,
 1 if cancelled or failed. Without a display, or with --cli, progress goes to the terminal.
@@ -311,7 +312,7 @@ def run_gui(steps: list[str], setup_args: tuple) -> int:
     grid = Gtk.Grid(column_spacing=10, row_spacing=4, margin_top=4, margin_bottom=4)
     marks: dict[str, Gtk.Label] = {}
     names: dict[str, Gtk.Label] = {}
-    rows = [(k, *STEPS[k]) for k in steps] + [("models", "Speech models", "later, when you first pick each one")]
+    rows = [(k, *STEPS[k]) for k in steps] + [("models", "Speech models", "next: you pick which ones to download")]
     for i, (key, title, what) in enumerate(rows):
         if key == "apt":
             what = "missing: " + ", ".join(missing_apt()) + ". Installing asks for your password"

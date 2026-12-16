@@ -23,6 +23,7 @@ import openvino_genai as g  # noqa: E402
 
 import dictate  # noqa: E402
 import tuning  # noqa: E402
+from paths import have_model  # noqa: E402
 
 ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
 ap.add_argument("clips", nargs="?", default=str(tuning.CLIPS))
@@ -54,8 +55,18 @@ scored = [r for r in rows if r["ref"] is not None]
 print(f"{len(rows)} clips from {clips}, {len(scored)} with corrections"
       + (f" ({unreviewed} not reviewed yet)" if unreviewed else "") + "\n", flush=True)
 
-models = args.models.split(",")
-total, done = (2 + len(models)) * len(rows), 0
+# nothing is downloaded from here: models that aren't downloaded are skipped (stenographist --models gets them)
+models = [m for m in args.models.split(",") if have_model(m)]
+for m in args.models.split(","):
+    if not have_model(m):
+        print(f"skipping {m}: not downloaded", flush=True)
+if not models:
+    sys.exit("none of the models to compare is downloaded: get some with `stenographist --models`")
+lids = [m for m in ("tiny-int8", "base-int8") if have_model(m)]
+if args.lang_from != "ref" and f"{args.lang_from}-int8" not in lids:
+    sys.exit(f"detecting the language with {args.lang_from} needs {args.lang_from}-int8, which isn't downloaded: "
+             "get it with `stenographist --models`, or use --lang-from ref")
+total, done = (len(lids) + len(models)) * len(rows), 0
 
 
 def progress(label: str, step: int = 1) -> None:
@@ -66,7 +77,7 @@ def progress(label: str, step: int = 1) -> None:
 
 
 langs = args.langs.split(",")
-for lid_name in ("tiny-int8", "base-int8"):
+for lid_name in lids:
     progress(f"loading {lid_name} (language detection)", 0)
     p = g.WhisperPipeline(str(dictate.resolve_model(lid_name)), "CPU", CACHE_DIR=str(dictate.CACHE_DIR))
     cfg = p.get_generation_config()
@@ -74,7 +85,7 @@ for lid_name in ("tiny-int8", "base-int8"):
     cfg.lang_to_id = {f"<|{c}|>": full[f"<|{c}|>"] for c in langs}
     cfg.max_new_tokens, cfg.return_timestamps = 1, False
     for i, r in enumerate(rows, 1):
-        r[lid_name] = p.generate(r["audio"], cfg).language.strip("<|>")
+        r["lid " + lid_name] = p.generate(r["audio"], cfg).language.strip("<|>")  # own key: lid models can be compared too
         progress(f"language detection ({lid_name}): clip {i} of {len(rows)}")
     del p
 
@@ -82,7 +93,7 @@ for lid_name in ("tiny-int8", "base-int8"):
 def forced_language(r) -> str:
     if args.lang_from == "ref" and r["ref_lang"]:
         return r["ref_lang"]
-    return r["tiny-int8" if args.lang_from == "tiny" else "base-int8"]
+    return r[f"lid {args.lang_from}-int8"]
 
 
 timing = {}
@@ -111,8 +122,8 @@ def clip_rate(r, s):
 
 
 for r in rows:
-    head = f"── {r['name']}  ({len(r['audio']) / 16000:.1f}s)  LID tiny={r['tiny-int8']} base={r['base-int8']}" \
-           f" live={r['lang']}"
+    lid = " ".join(f"{m.split('-')[0]}={r['lid ' + m]}" for m in lids)
+    head = f"── {r['name']}  ({len(r['audio']) / 16000:.1f}s)  LID {lid} live={r['lang']}"
     print(head + (f"  actual={r['ref_lang']}" if r["ref_lang"] else ""))
     if r["ref"] is not None:
         print(f"   {'reference':24s}      {r['ref']}")
@@ -149,7 +160,7 @@ if scored:
         speed = f"  {row['avg']:6.2f}  {row['max']:6.2f}" if t else "       (model varied)"
         print(f"{row['name']:24s} {pct(row['wer'])} {pct(row['cer'])} {pct(row['wer_uk'])}  {pct(row['wer_en'])}{speed}")
     print(f"clips: {len(by_lang['uk'])} uk, {len(by_lang['en'])} en · languages forced from: {args.lang_from}")
-    for who, key in (("tiny", "tiny-int8"), ("base", "base-int8"), ("live", "lang")):
+    for who, key in [(m.split("-")[0], "lid " + m) for m in lids] + [("live", "lang")]:
         right = sum(r[key] == r["ref_lang"] for r in scored)
         summary["lid"][who] = [right, len(scored)]
         print(f"language detection {who:5s} right on {right}/{len(scored)} clips")
@@ -157,7 +168,8 @@ else:
     for m, ts in timing.items():
         summary["systems"].append({"name": m, "avg": float(np.mean(ts)), "max": float(np.max(ts))})
         print(f"{m:24s} avg {np.mean(ts):.2f}s  max {np.max(ts):.2f}s")
-    agree = sum(r["tiny-int8"] == r["base-int8"] for r in rows)
-    print(f"LID tiny vs base agree on {agree}/{len(rows)} clips · correct clips first to get scores")
+    if len(lids) == 2:
+        agree = sum(r["lid tiny-int8"] == r["lid base-int8"] for r in rows)
+        print(f"LID tiny vs base agree on {agree}/{len(rows)} clips · correct clips first to get scores")
 if args.json:
     Path(args.json).write_text(json.dumps(summary, indent=2, ensure_ascii=False), encoding="utf-8")

@@ -27,7 +27,7 @@ from gi.repository import Gdk, GLib, Gtk, Pango  # noqa: E402
 
 import tuning  # noqa: E402
 
-from paths import CONFIG, LOCK, MODELS_DIR, ROOT, legacy_running, migrate  # noqa: E402
+from paths import CONFIG, LOCK, MODELS_DIR, ROOT, have_model, legacy_running, migrate  # noqa: E402
 DEFAULT_MODELS = {"small-int8", "small-uk-cv17-int8", "small-uk-kse-int8", "small-uk-vumenira-int8",
                   "large-v3-turbo-int8"}
 SPEED = (("large-v3-turbo", "slow, ~8 s a clip"), ("medium", "~6 s a clip"), ("small", "~1.5 s a clip"),
@@ -526,14 +526,18 @@ class TuningWindow(Gtk.Window):
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
         box.pack_start(Gtk.Label(label="Models to compare. They run on the CPU at low priority, so you can keep "
                                        "dictating meanwhile.", xalign=0, wrap=True), False, False, 0)
-        flow = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, max_children_per_line=3, homogeneous=True)
+        self.flow = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, max_children_per_line=3, homogeneous=True)
         self.model_checks = {}
-        for m in available_models():
-            cb = Gtk.CheckButton(label=f"{m}   ({speed_hint(m)})")
-            cb.set_active(m in DEFAULT_MODELS)
-            self.model_checks[m] = cb
-            flow.add(cb)
-        box.pack_start(flow, False, False, 0)
+        box.pack_start(self.flow, False, False, 0)
+        dl = Gtk.Box(spacing=10)
+        self.dl_btn = Gtk.Button(label="Download models…")
+        self.dl_btn.set_tooltip_text("only downloaded models are listed; nothing is downloaded without asking")
+        self.dl_btn.connect("clicked", lambda *_: self._open_downloader())
+        self.no_models = Gtk.Label(xalign=0, wrap=True)
+        dl.pack_start(self.dl_btn, False, False, 0)
+        dl.pack_start(self.no_models, True, True, 0)
+        box.pack_start(dl, False, False, 0)
+        self.downloader = None
 
         lang = Gtk.Box(spacing=12)
         lang.pack_start(Gtk.Label(label="Language of each clip:"), False, False, 0)
@@ -546,6 +550,7 @@ class TuningWindow(Gtk.Window):
             self.lang_radios[key] = rb
             lang.pack_start(rb, False, False, 0)
         box.pack_start(lang, False, False, 0)
+        self._fill_models()
 
         run = Gtk.Box(spacing=10)
         self.run_btn = Gtk.Button.new_with_mnemonic("▶ _Run comparison")
@@ -582,6 +587,38 @@ class TuningWindow(Gtk.Window):
         box.pack_start(self.details, False, False, 0)
         self._out_end = self.out_view.get_buffer().create_mark("end", self.out_view.get_buffer().get_end_iter(), False)
         return box
+
+    def _fill_models(self):
+        """List the downloaded models; detection by base/tiny only if that model is downloaded."""
+        ticked = {m for m, cb in self.model_checks.items() if cb.get_active()} or DEFAULT_MODELS
+        for child in self.flow.get_children():
+            self.flow.remove(child)
+        self.model_checks = {}
+        for m in available_models():
+            cb = Gtk.CheckButton(label=f"{m}   ({speed_hint(m)})")
+            cb.set_active(m in ticked)
+            self.model_checks[m] = cb
+            self.flow.add(cb)
+        self.flow.show_all()
+        self.no_models.set_text("" if self.model_checks else "No speech models downloaded yet.")
+        for key in ("base", "tiny"):
+            ok = have_model(f"{key}-int8")
+            rb = self.lang_radios[key]
+            rb.set_sensitive(ok)
+            rb.set_tooltip_text(None if ok else f"needs {key}-int8: Download models…")
+            if rb.get_active() and not ok:
+                next(r for k, r in self.lang_radios.items() if k == "ref" or have_model(f"{k}-int8")).set_active(True)
+
+    def _open_downloader(self):
+        if self.downloader is not None:
+            return
+        self.downloader = subprocess.Popen([sys.executable, str(ROOT / "downloader.py")])
+        GLib.child_watch_add(GLib.PRIORITY_DEFAULT, self.downloader.pid, self._downloader_closed)
+
+    def _downloader_closed(self, _pid, _status):
+        self.downloader.wait()
+        self.downloader = None
+        self._fill_models()
 
     def _run_or_stop(self) -> None:
         if self.proc:

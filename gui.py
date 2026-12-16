@@ -33,14 +33,15 @@ from gi.repository import Gdk, GLib, Gtk, Pango, XApp  # noqa: E402
 
 import numpy as np  # noqa: E402
 
-from dictate import (CACHE_DIR, MODELS_DIR, SR, Segmenter, Transcriber, XTestTyper, log,  # noqa: E402
-                     pick_device, resolve_model)
+from dictate import (CACHE_DIR, MODELS_DIR, SR, ModelMissing, Segmenter, Transcriber, XTestTyper,  # noqa: E402
+                     log, pick_device, resolve_model)
+from downloader import CATALOG  # noqa: E402
 
 # Run in a helper process: compiling a model holds Python's GIL (would freeze the UI) and fills CACHE_DIR,
 # so the in-process load right after is quick.
 PRECOMPILE = "import sys, openvino_genai as g; g.WhisperPipeline(sys.argv[1], sys.argv[2], CACHE_DIR=sys.argv[3])"
 
-from paths import CLIPS, CONFIG, LOCK, legacy_running, migrate  # noqa: E402
+from paths import CLIPS, CONFIG, LOCK, ROOT, have_model, legacy_running, migrate  # noqa: E402
 DEFAULTS = {
     "model": "small-int8",
     "device": "CPU",
@@ -55,8 +56,7 @@ DEFAULTS = {
     "hold_ms": 450,
     "prompt": "",
 }
-MODELS = ["tiny-int8", "base-int8", "small-int8", "small-fp16", "medium-int8",
-          "large-v3-turbo-int8", "large-v3-turbo-fp16"]
+MODELS = [name for name, _ in CATALOG]  # downloaded only when picked in the downloader, never on their own
 LANGS = [("en", "English"), ("uk", "Українська"), ("pl", "Polski"), ("de", "Deutsch"),
          ("fr", "Français"), ("es", "Español"), ("it", "Italiano"), ("cs", "Čeština")]  # Russian deliberately absent
 STATE_UI = {  # state -> (tray icon, dot colour, label)
@@ -199,8 +199,6 @@ class Engine(threading.Thread):
         model, want = c["model"], c["device"]
         self._state("loading", f"{model} on {want}")
         try:
-            if not (MODELS_DIR / f"whisper-{model}-ov" / "openvino_encoder_model.xml").exists():
-                self._state("loading", f"downloading {model}…")
             model_dir = resolve_model(model)
             device = pick_device(want)
             CACHE_DIR.mkdir(parents=True, exist_ok=True)
@@ -225,6 +223,9 @@ class Engine(threading.Thread):
             self.asr = Transcriber(model, device, c["languages"], "transcribe", c["prompt"] or None, 1,
                                    block_russian=c["block_russian"])
             self._state("paused", f"{model} on {self.asr.device}")
+        except ModelMissing:
+            log(f"{model} isn't downloaded")
+            self._state("error", f"{model} isn't downloaded · menu → Download models…")
         except Exception as e:  # noqa: BLE001
             log(f"! model load failed: {e}")
             self._state("error", f"{model} on {want}: {str(e).splitlines()[-1][:120]}")
@@ -691,6 +692,9 @@ class App:
             (self.cfg["hotkey_cancel"], self.stop_all, lambda _held: None),
         ], self.on_hotkey_error).start()
         self.on_state("loading", f"{self.cfg['model']} on {self.cfg['device']}")
+        self.downloader = None
+        if not any(MODELS_DIR.glob("whisper-*-ov/openvino_encoder_model.xml")):
+            GLib.timeout_add(600, lambda: (self.open_downloader(), False)[1])  # first start: nothing to run yet
 
     # ---- menu
     def _build_menu(self) -> Gtk.Menu:
@@ -734,10 +738,12 @@ class App:
         item.set_submenu(sub)
         menu.append(item)
 
-        def model_label(m):
-            have = (MODELS_DIR / f"whisper-{m}-ov" / "openvino_encoder_model.xml").exists()
-            return m if have else f"{m}   (download)"
-        radio_submenu("Model", [(m, model_label(m)) for m in MODELS], self.cfg["model"], self.pick_model)
+        radio_submenu("Model", [(m, m if have_model(m) else f"{m}   (not downloaded)") for m in MODELS],
+                      self.cfg["model"], self.pick_model)
+        mi = Gtk.MenuItem(label="Download models…")
+        mi.set_tooltip_text("pick speech models to download; shows their size and checks free disk space")
+        mi.connect("activate", lambda *_: self.open_downloader())
+        menu.append(mi)
         radio_submenu("Device", [(d, d) for d in self.devices], self.cfg["device"], self.pick_device)
         radio_submenu("Overlay", [("auto", "Show while dictating"), ("always", "Always show"), ("never", "Hidden")],
                       self.cfg["overlay"], self.pick_overlay)
@@ -768,10 +774,48 @@ class App:
         log(f"languages: {', '.join(langs)}")
 
     def pick_model(self, model):
+        if not have_model(model):  # never download on a click: open the downloader with it ticked instead
+            self.open_downloader(model)
+            GLib.idle_add(self._rebuild_menu)  # put the radio back on the model in use
+            return
         if model != self.cfg["model"]:
             self.cfg["model"] = model
             save_config(self.cfg)
             self.listening = False
+            self.engine.reload()
+
+    def _rebuild_menu(self):
+        self.menu = self._build_menu()
+        self.tray.set_secondary_menu(self.menu)
+        if self.tray.get_primary_menu() is not None:
+            self.tray.set_primary_menu(self.menu)
+        return False
+
+    def open_downloader(self, select: str | None = None):
+        """The model download window, as its own process. When it closes: refresh the menu, and if the model in
+        use was missing, switch to one that's now there."""
+        if getattr(self, "downloader", None) is not None:
+            return  # already open (it refuses a second copy anyway)
+        cmd = [sys.executable, str(ROOT / "downloader.py")] + (["--select", select] if select else [])
+        self.downloader = subprocess.Popen(cmd)
+        self._had_models = {m for m in MODELS if have_model(m)}
+        GLib.child_watch_add(GLib.PRIORITY_DEFAULT, self.downloader.pid, self._downloader_closed)
+
+    def _downloader_closed(self, _pid, _status):
+        self.downloader.wait()
+        self.downloader = None
+        self._rebuild_menu()
+        now = [m for m in MODELS if have_model(m)]
+        new = [m for m in now if m not in self._had_models]
+        if new:
+            log(f"downloaded: {', '.join(new)}")
+        if not have_model(self.cfg["model"]) and (new or now):
+            self.cfg["model"] = (new or now)[0]
+            save_config(self.cfg)
+            log(f"model: {self.cfg['model']}")
+            self._rebuild_menu()
+            self.engine.reload()
+        elif self.state == "error" and have_model(self.cfg["model"]):  # it was missing and just got downloaded
             self.engine.reload()
 
     def pick_device(self, device):

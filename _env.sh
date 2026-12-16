@@ -7,6 +7,9 @@ DATA="${XDG_DATA_HOME:-$HOME/.local/share}/stenographist"
 if [[ "${1:-}" == "--setup" ]]; then  # `stenographist --setup`: run the first-start setup again (repair, retry GPU)
   exec /usr/bin/python3 "$HERE/firstrun.py" --force
 fi
+if [[ "${1:-}" == "--models" ]]; then  # `stenographist --models [--list | --get NAME...]`: the model downloader
+  exec /usr/bin/python3 "$HERE/downloader.py" "${@:2}"
+fi
 if [[ -x "$HERE/.venv/bin/python" ]]; then
   PY="$HERE/.venv/bin/python"
 else

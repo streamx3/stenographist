@@ -4,4 +4,3 @@ faster-whisper           # only for its bundled Silero VAD
 sounddevice              # microphone
 numpy
 pynput                   # global hotkey (+ python-xlib for XTest typing)
-huggingface_hub          # model download

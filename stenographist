@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Stenographist: tray icon + overlay. Alt+F6 = tap on/off, hold to talk. Alt+F12 = stop & discard.
 # `stenographist --setup` re-runs the first-start setup (Python libraries, Intel GPU driver).
+# `stenographist --models` opens the speech model downloader (--list, --get NAME in a terminal).
 set -euo pipefail
 source "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/_env.sh"
 exec "$PY" "$HERE/gui.py" "$@"

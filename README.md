@@ -32,8 +32,8 @@ opens a setup window with a progress bar that fetches, per user and without root
   driver isn't touched. If the download fails you can continue on the CPU.
 
 If a system package is missing anyway, the window says which and offers to install it with apt, which asks
-for your password (the desktop's own password dialog). Speech models download later, when you first pick one.
-`stenographist --setup` runs the setup again (repair, or retry the GPU driver).
+for your password (the desktop's own password dialog). Speech models are never downloaded on their own: see
+below. `stenographist --setup` runs the setup again (repair, or retry the GPU driver).
 
 `sudo apt remove stenographist` removes the program. Your own files stay; delete them by hand if you want:
 `~/.config/stenographist` (settings), `~/.local/share/stenographist` (libraries, driver, models, clips),
@@ -62,7 +62,8 @@ as soon as it's ready.
 - **Tray icon:** left click toggles dictation. Right click opens the menu:
   - Languages: checkboxes, English + Українська by default. Tick one to force it; tick several and detection
     chooses only among them. Russian is deliberately not offered.
-  - Model: one is downloaded on first pick
+  - Model: the downloaded ones; picking one marked *(not downloaded)* opens the downloader with it ticked
+  - Download models…: the model downloader (below)
   - Device: CPU / GPU
   - Overlay: show while dictating, always, or hidden
   - Reset overlay position: back to the bottom centre of the primary monitor
@@ -79,6 +80,31 @@ as soon as it's ready.
   `pkill -USR1 -f gui.py` toggles dictation from a script.
 - Menu entry: installed by the package. To start on login, copy `/usr/share/applications/stenographist.desktop`
   to `~/.config/autostart/`.
+
+## Speech models
+
+Nothing is downloaded unless you pick it. The **model downloader** (tray menu → *Download models…*, or
+`stenographist --models`) lists the models with their exact download size. You tick what you want, and it adds
+up the total and checks it against free disk space (plus 1 GB spare for the compiled-model cache) before
+*Download* is allowed. When no model is there yet, e.g. on first start, the app opens it for you, with nothing
+ticked.
+
+| model | size | |
+|---|---|---|
+| `tiny-int8` | 49 MB | fastest, many mistakes; Compare uses it to detect the language |
+| `base-int8` | 85 MB | fast, rough; Compare uses it to detect the language |
+| `small-int8` | 257 MB | recommended: about 1.5 s a phrase on the CPU |
+| `small-fp16` | 493 MB | small for the GPU |
+| `medium-int8` | 784 MB | better Ukrainian, about 6 s a phrase |
+| `large-v3-turbo-int8` | 828 MB | accurate, about 8 s a phrase on the CPU |
+| `large-v3-turbo-fp16` | 1.6 GB | most accurate, 7–11 s a phrase on the GPU |
+
+They're OpenVINO's converted Whisper models from Hugging Face (`OpenVINO/whisper-*-ov`), pinned to the
+repository's current commit. Every file is checked against the size and hash Hugging Face publishes (sha256 for
+the weights). A download goes into `whisper-NAME-ov.part/` and becomes usable only when complete, so a stopped
+download resumes where it left off. In a terminal: `stenographist --models --list` and
+`stenographist --models --get small-int8`. Models live in `~/.local/share/stenographist/models` (or a checkout's
+`models/`).
 
 ## How it works
 
@@ -114,8 +140,8 @@ show the progress, and everything is buttons, no command line:
    sentence, or the typed text). Fix it and press Enter (= *Save & next*), or *Drop clip* for noise and cut-offs.
    Play / Use typed text / Use script sentence / Skip / Undo are buttons. Pause dictation (Alt+F6) or use
    headphones while clips play, or the playback gets typed into the edit box; the tab warns while the app runs.
-3. **Compare:** tick models, pick where each clip's language comes from (detected by base like real use, by
-   tiny, or the true one), press *Run*. A progress bar shows the model and clip being processed and the time left;
+3. **Compare:** tick models (the downloaded ones; *Download models…* gets more), pick where each clip's
+   language comes from (detected by base like real use, by tiny, or the true one), press *Run*. A progress bar shows the model and clip being processed and the time left;
    then a table of wrong words and letters (overall, Ukrainian, English) and seconds per clip, best marked ★.
    Runs on the CPU at low priority, so you can keep dictating. Results are kept for next time.
 
