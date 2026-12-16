@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Whisper Live Tuning
+GenericName=Dictation accuracy tuning
+Comment=Record, correct and score your clips to find the Whisper model that hears you best
+Exec=/home/andrii/Projects/whisper-live/whisper-live-tuning
+Icon=preferences-desktop-accessibility
+Terminal=false
+Categories=Utility;Accessibility;
+Keywords=dictation;speech;whisper;tuning;accuracy;
+StartupNotify=true

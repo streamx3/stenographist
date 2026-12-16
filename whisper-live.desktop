@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Whisper Live
+GenericName=Voice dictation
+Comment=Speak and have Whisper type into the focused window (Alt+F6)
+Exec=/home/andrii/Projects/whisper-live/whisper-live
+Icon=audio-input-microphone
+Terminal=false
+Categories=Utility;Accessibility;
+Keywords=dictation;speech;voice;whisper;transcribe;
+StartupNotify=false

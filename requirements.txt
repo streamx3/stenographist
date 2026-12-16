@@ -1,0 +1,7 @@
+# needs the system GTK bindings too: python3 -m venv --system-site-packages .venv  (python3-gi, gir1.2-xapp-1.0)
+openvino-genai>=2025.4   # Whisper on Intel GPU / NPU / CPU
+faster-whisper           # only for its bundled Silero VAD
+sounddevice              # microphone
+numpy
+pynput                   # global hotkey (+ python-xlib for XTest typing)
+huggingface_hub          # model download

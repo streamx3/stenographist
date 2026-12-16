@@ -1,0 +1,9 @@
+# downloaded / generated, several GB
+models/
+.ov_cache/
+gpu-runtime/
+.venv/
+.venv-convert/
+__pycache__/
+*.pyc
+*.tar.gz
