@@ -1,0 +1,37 @@
+# Exact versions Stenographist is tested with, for Python 3.12 (Linux Mint 22 / Ubuntu 24.04).
+# First start installs these into ~/.local/share/stenographist/venv (or: .venv/bin/pip install -r requirements.lock).
+# evdev (needed by pynput) is not here: it has no prebuilt wheel, so it comes from apt as python3-evdev.
+# Regenerate after upgrading the venv:  .venv/bin/pip freeze --local | grep -vE '^(evdev|types-)' >> requirements.lock
+anyio==4.16.0
+av==19.1.0
+cffi==2.1.1
+click==8.5.1
+ctranslate2==4.9.3
+faster-whisper==1.2.1
+filelock==4.5.3
+flatbuffers==26.12.11
+fsspec==2026.9.0
+h11==0.16.0
+hf-xet==1.8.2
+httpcore2==2.18.1
+httpx2==2.18.1
+huggingface_hub==2.7.0
+idna==3.22
+numpy==2.5.5
+onnxruntime==1.32.0
+openvino==2026.5.1
+openvino-genai==2026.5.1.0
+openvino-telemetry==2026.5.1
+openvino-tokenizers==2026.5.1.0
+packaging==26.4
+protobuf==7.37.0
+pycparser==3.12
+pynput==1.8.2
+python-xlib==0.33
+PyYAML==6.0.4
+six==1.17.0
+sounddevice==0.5.6
+tokenizers==0.23.3
+tqdm==4.70.1
+truststore==0.10.5
+typing_extensions==4.16.0

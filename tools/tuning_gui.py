@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Whisper Live — Tuning: record, correct and score your clips to find the model that hears you best.
+"""Stenographist — Tuning: record, correct and score your clips to find the model that hears you best.
 
 Three tabs, no command line needed:
   1 Record   saving on/off, how many clips, which reading-script sentences are recorded (ticks off live)
@@ -27,10 +27,7 @@ from gi.repository import Gdk, GLib, Gtk, Pango  # noqa: E402
 
 import tuning  # noqa: E402
 
-ROOT = Path(__file__).resolve().parent.parent
-CONFIG = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config")) / "whisper-live" / "config.json"
-LOCK = Path(os.environ.get("XDG_RUNTIME_DIR", "/tmp")) / "whisper-live.lock"
-MODELS_DIR = ROOT / "models"
+from paths import CONFIG, LOCK, MODELS_DIR, ROOT, legacy_running, migrate  # noqa: E402
 DEFAULT_MODELS = {"small-int8", "small-uk-cv17-int8", "small-uk-kse-int8", "small-uk-vumenira-int8",
                   "large-v3-turbo-int8"}
 SPEED = (("large-v3-turbo", "slow, ~8 s a clip"), ("medium", "~6 s a clip"), ("small", "~1.5 s a clip"),
@@ -48,7 +45,7 @@ CSS = b"""
 
 
 def app_pid() -> int | None:
-    """pid of the running Whisper Live, if any (it keeps its pid in a lock file)."""
+    """pid of the running Stenographist, if any (it keeps its pid in a lock file)."""
     try:
         pid = int(LOCK.read_text().strip())
         return pid if b"gui.py" in Path(f"/proc/{pid}/cmdline").read_bytes() else None
@@ -121,7 +118,7 @@ def clip_time(name: str) -> str:
 
 class TuningWindow(Gtk.Window):
     def __init__(self, clips: Path, play: bool):
-        super().__init__(title="Whisper Live — Tuning")
+        super().__init__(title="Stenographist — Tuning")
         self.set_default_size(1000, 680)
         self.set_icon_name("audio-input-microphone")
         prov = Gtk.CssProvider()
@@ -164,7 +161,7 @@ class TuningWindow(Gtk.Window):
         self.save_switch = Gtk.Switch(valign=Gtk.Align.CENTER)
         self.save_switch.connect("notify::active", self._on_save_switch)
         self.save_state = Gtk.Label(xalign=0)
-        grid.attach(Gtk.Label(label="Whisper Live", xalign=0), 0, 0, 1, 1)
+        grid.attach(Gtk.Label(label="Stenographist", xalign=0), 0, 0, 1, 1)
         grid.attach(self.app_state, 1, 0, 2, 1)
         grid.attach(Gtk.Label(label="Save recordings", xalign=0), 0, 1, 1, 1)
         grid.attach(self.save_switch, 1, 1, 1, 1)
@@ -390,7 +387,7 @@ class TuningWindow(Gtk.Window):
         self.rev_bar.set_text(f"{ok + dropped} of {n} reviewed · {ok} corrected · {dropped} dropped" if n else
                               "no clips yet: record some in 1 · Record")
         if app_pid() and self.play_enabled:
-            self.rev_warn.set_text("⚠ Whisper Live is running. Pause dictation (Alt+F6) or use headphones while "
+            self.rev_warn.set_text("⚠ Stenographist is running. Pause dictation (Alt+F6) or use headphones while "
                                    "clips play, or the playback gets typed in here.")
             self.rev_warn.show()
         else:
@@ -731,6 +728,15 @@ def main() -> None:
     ap.add_argument("clips", nargs="?", default=str(tuning.CLIPS))
     ap.add_argument("--no-play", action="store_true", help="don't play audio (for testing)")
     args = ap.parse_args()
+    if legacy_running():  # the old version still writes its clips under its old name
+        d = Gtk.MessageDialog(message_type=Gtk.MessageType.INFO, buttons=Gtk.ButtonsType.OK,
+                              text="Stenographist — Tuning")
+        d.set_position(Gtk.WindowPosition.CENTER)
+        d.format_secondary_text("The old Whisper Live is still running.\nQuit it from its tray menu and start "
+                                "Stenographist once (your recordings move over), then open this window again.")
+        d.run()
+        return
+    migrate()
     win = TuningWindow(Path(args.clips), play=not args.no_play)
     win.show_all()
     win.apply_detail_visibility()  # show_all() showed everything; hide what the current state hides

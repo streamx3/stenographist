@@ -1,12 +1,43 @@
-# whisper-live
+# Stenographist
 
-Live dictation with Whisper. Press a hotkey and talk. Each time you pause, the phrase is transcribed and typed
-into whatever has focus: a terminal, a browser field, an editor or a chat.
+Live dictation for Linux (X11), Ukrainian and English. Press a hotkey and talk. Each time you pause, the phrase is
+transcribed with Whisper (OpenAI's open speech model, run locally through Intel OpenVINO) and typed into whatever
+has focus: a terminal, a browser field, an editor or a chat. Nothing leaves your machine.
 
 ```bash
-./whisper-live          # GUI: tray icon + floating overlay (the main way to use it)
-./run.sh [options]      # terminal mode, same engine
+stenographist           # GUI: tray icon + floating overlay (the main way to use it)
+./run.sh [options]      # terminal mode, same engine (from a source checkout)
 ```
+
+Formerly called *whisper-live*. The first start under the new name moves your settings and saved clips from the
+old folders (`~/.config/whisper-live`, `~/.local/share/whisper-live`); quit the old version first.
+
+## Install
+
+Build the package and install it with apt, which pulls in the Ubuntu/Mint packages it needs (GTK bindings,
+PortAudio, `python3-evdev`, …):
+
+```bash
+./build-deb.sh                                    # -> dist/stenographist_<version>_all.deb (~50 KB)
+sudo apt install ./dist/stenographist_0.1.0_all.deb
+```
+
+The package holds only Stenographist's own files. Nothing that can be downloaded is bundled: the first start
+opens a setup window with a progress bar that fetches, per user and without root,
+
+- the Python libraries, the exact versions in `requirements.lock`, from PyPI (~600 MB) into
+  `~/.local/share/stenographist/venv`;
+- Intel's GPU driver (compute runtime) if the machine has an Intel GPU: Intel's own, unmodified release `.deb`s from
+  GitHub (~110 MB), sha256-checked and unpacked into `~/.local/share/stenographist/gpu-runtime`. The system's
+  driver isn't touched. If the download fails you can continue on the CPU.
+
+If a system package is missing anyway, the window says which and offers to install it with apt, which asks
+for your password (the desktop's own password dialog). Speech models download later, when you first pick one.
+`stenographist --setup` runs the setup again (repair, or retry the GPU driver).
+
+`sudo apt remove stenographist` removes the program. Your own files stay; delete them by hand if you want:
+`~/.config/stenographist` (settings), `~/.local/share/stenographist` (libraries, driver, models, clips),
+`~/.cache/stenographist` (compiled-model cache).
 
 ## Hotkeys
 
@@ -36,17 +67,18 @@ as soon as it's ready.
   - Overlay: show while dictating, always, or hidden
   - Reset overlay position: back to the bottom centre of the primary monitor
 - When dictation is off, the mic stream is closed, so the system's mic indicator goes off.
-- Settings are saved in `~/.config/whisper-live/config.json`. That file also holds the hotkeys, the pause length
+- Settings are saved in `~/.config/stenographist/config.json`. That file also holds the hotkeys, the pause length
   (`silence`), the hold threshold (`hold_ms`) and a vocabulary hint (`prompt`, e.g. `"OpenVINO, Kubernetes"`).
 - **Switching model or device** builds the new model in a helper process. The UI stays responsive, and the
   overlay counts up ("Loading medium-int8 on GPU · 23s"). Pick something else meanwhile and the build in progress
-  is dropped. Builds are cached in `.ov_cache/`, so the next load of the same model takes ~2 s.
+  is dropped. Builds are cached (`~/.cache/stenographist/ov`), so the next load of the same model takes ~2 s.
 - If the mic refuses 16 kHz, it records at the mic's native rate and resamples. A mic that can't be opened shows
   an error in the overlay; it doesn't kill the engine.
 - `pkill -HUP -f gui.py` re-reads the config file, for settings that only live there (e.g. `prompt`).
 - Running it a second time just shows the overlay of the running instance.
   `pkill -USR1 -f gui.py` toggles dictation from a script.
-- Menu entry: `cp whisper-live.desktop ~/.local/share/applications/`. To start on login, copy it to `~/.config/autostart/`.
+- Menu entry: installed by the package. To start on login, copy `/usr/share/applications/stenographist.desktop`
+  to `~/.config/autostart/`.
 
 ## How it works
 
@@ -72,12 +104,12 @@ as soon as it's ready.
 
 ## Tuning: which model hears you best
 
-Open **Whisper Live Tuning** from the menu (`./whisper-live-tuning`). It walks through three tabs; the tab titles
+Open **Stenographist Tuning** from the menu (`stenographist-tuning`). It walks through three tabs; the tab titles
 show the progress, and everything is buttons, no command line:
 
 1. **Record:** switch on *Save recordings* (it tells the running app; the model stays loaded). Dictate ~20 phrases
    the way you normally would, and read the sentences shown, one at a time with a pause after each. They tick off
-   as they're recorded. Clips are kept in `~/.local/share/whisper-live/clips/` (local only).
+   as they're recorded. Clips are kept in `~/.local/share/stenographist/clips/` (local only).
 2. **Review:** each clip with what was typed, and an edit box pre-filled with the best guess (the matching script
    sentence, or the typed text). Fix it and press Enter (= *Save & next*), or *Drop clip* for noise and cut-offs.
    Play / Use typed text / Use script sentence / Skip / Undo are buttons. Pause dictation (Alt+F6) or use
@@ -104,19 +136,27 @@ The 125U's iGPU has only 4 Xe cores, so for Whisper the 12 CPU cores are as fast
 phrase is a fixed cost, because Whisper always encodes a 30 s window. Smaller models (`base-int8`) respond faster
 but make more mistakes.
 
-## Setup (already done on this machine)
+## Run from a source checkout
+
+`./stenographist` works straight from a clone: without a `.venv` it runs the same first-start setup as the
+package (per-user folders above). For development, a venv inside the checkout takes precedence, and so do a
+`models/`, `.ov_cache/` and `gpu-runtime/` folder there:
 
 ```bash
 python3 -m venv --system-site-packages .venv   # system site-packages: GTK bindings (python3-gi, XApp)
-.venv/bin/pip install -r requirements.txt
-./setup-gpu.sh                                 # optional: Intel GPU runtime, no root needed
+.venv/bin/pip install -r requirements.lock     # exact tested versions (requirements.txt: the top-level list)
+./setup-gpu.sh                                 # optional: Intel GPU driver into ./gpu-runtime, no root needed
 ./run.sh --list-devices                        # CPU (+ GPU)
+sed "s|^Exec=|Exec=$PWD/|" stenographist.desktop > ~/.local/share/applications/stenographist.desktop
 ```
 
-**Why `setup-gpu.sh`:** Ubuntu 24.04's `intel-opencl-icd` (23.43) is too old for OpenVINO 2026: GPU kernel builds
-fail with `CL_OUT_OF_HOST_MEMORY`. The script downloads Intel's current release `.deb`s from GitHub (compute-runtime
-26.44 + IGC 2.43) and checks their sha256. It unpacks them into `gpu-runtime/`, and `_env.sh` points the OpenCL
-loader there. Nothing is installed system-wide.
+A menu entry in `~/.local/share/applications` wins over the package's, so remove it if you install the package.
+To use the checkout's models from the package, move them: `mv models ~/.local/share/stenographist/`.
+
+**Why a newer Intel driver:** Ubuntu 24.04's `intel-opencl-icd` (23.43) is too old for OpenVINO 2026: GPU kernel
+builds fail with `CL_OUT_OF_HOST_MEMORY`. `firstrun.py` (and `setup-gpu.sh`, which calls it) downloads Intel's
+current release `.deb`s from GitHub (compute-runtime 26.44 + IGC 2.43), checks their sha256 and unpacks them;
+`_env.sh` points the OpenCL loader there. Nothing is installed system-wide.
 
 ## Terminal mode (`./run.sh`)
 
@@ -127,6 +167,6 @@ so the focused app sees it too.
 ## Notes
 
 - X11 only. On Wayland, typing would need `ydotool` and the hotkeys a portal.
-- The first GPU load compiles kernels (20–40 s). They're cached in `.ov_cache/`.
+- The first GPU load compiles kernels (20–40 s). They're cached (`~/.cache/stenographist/ov`).
 - OpenVINO's model constructor holds Python's GIL, which is why the first (slow) build runs in a helper process.
   Only the quick cached load happens in-process.

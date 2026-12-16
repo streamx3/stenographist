@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
 # Tuning window: record, correct and score clips to find the model that hears you best.
 set -euo pipefail
-HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-exec "$HERE/.venv/bin/python" "$HERE/tools/tuning_gui.py" "$@"
+source "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/_env.sh"
+exec "$PY" "$HERE/tools/tuning_gui.py" "$@"

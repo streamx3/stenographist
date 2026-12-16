@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""whisper-live: speak, pause, and your words are typed into the focused window.
+"""Stenographist: speak, pause, and your words are typed into the focused window.
 
   engine  : OpenVINO GenAI WhisperPipeline  (Intel iGPU / NPU / CPU)
   VAD     : Silero (bundled with faster-whisper) to cut speech into utterances
@@ -24,9 +24,7 @@ from pathlib import Path
 import numpy as np
 
 SR = 16000
-ROOT = Path(__file__).resolve().parent
-MODELS_DIR = ROOT / "models"
-CACHE_DIR = ROOT / ".ov_cache"
+from paths import CACHE_DIR, MODELS_DIR  # noqa: E402  (per-user folders; a source checkout's own win)
 
 
 def log(msg: str) -> None:
@@ -36,7 +34,7 @@ def log(msg: str) -> None:
 def notify(msg: str) -> None:
     if shutil.which("notify-send"):
         subprocess.Popen(
-            ["notify-send", "-a", "whisper-live", "-t", "1500", "-h", "string:x-canonical-private-synchronous:whisper-live", "Dictation", msg],
+            ["notify-send", "-a", "stenographist", "-t", "1500", "-h", "string:x-canonical-private-synchronous:stenographist", "Dictation", msg],
             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
         )
 
@@ -141,7 +139,7 @@ class Transcriber:
 
         self.model_dir = resolve_model(model)
         self.device = pick_device(device)
-        CACHE_DIR.mkdir(exist_ok=True)
+        CACHE_DIR.mkdir(parents=True, exist_ok=True)
         t0 = time.time()
         log(f"loading {self.model_dir.name} on {self.device} (first GPU load compiles kernels, can take a while)...")
         self.pipe = ov_genai.WhisperPipeline(str(self.model_dir), self.device, CACHE_DIR=str(CACHE_DIR))

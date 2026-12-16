@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Compare Whisper models on your recorded clips and score them against your corrections.
 
-Clips come from "Save recordings for tuning" (~/.local/share/whisper-live/clips); corrections from the tuning
+Clips come from "Save recordings for tuning" (~/.local/share/stenographist/clips); corrections from the tuning
 window or tools/review_clips.py (refs.tsv). For each clip: language detection by tiny/base (restricted to
 --langs), then each model's transcription with the language forced (as detected by --lang-from).
 

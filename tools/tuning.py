@@ -1,18 +1,19 @@
 """Shared bits for the tuning tools: the saved clips, the corrected references, and error rates.
 
-Files in the clips folder (default ~/.local/share/whisper-live/clips):
+Files in the clips folder (default ~/.local/share/stenographist/clips):
   index.tsv  written by the app:          name  lang  model  secs  typed-text
   refs.tsv   written by review_clips.py:  name  ok|skip  reference-text
 """
 import difflib
-import os
 import re
+import sys
 import wave
 from pathlib import Path
 
 import numpy as np
 
-CLIPS = Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local" / "share")) / "whisper-live" / "clips"
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from paths import CLIPS  # noqa: E402,F401  (re-exported for the tools)
 SCRIPT = Path(__file__).resolve().parent / "reading_script.txt"
 
 

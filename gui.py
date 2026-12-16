@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""whisper-live GUI: tray icon + floating overlay + global hotkeys for live Whisper dictation.
+"""Stenographist GUI: tray icon + floating overlay + global hotkeys for live Whisper dictation.
 
 GTK 3 (PyGObject) on X11 / Cinnamon.
   Alt+F6   tap  = dictation on/off          hold = push-to-talk (talk while held, typed on release)
   Alt+F12  stop everything: abort decoding, drop buffered speech, mute the mic, type nothing
 Tray icon (left click = on/off, right click = menu) for language, model, device and overlay mode.
-Settings persist in ~/.config/whisper-live/config.json.
+Settings persist in ~/.config/stenographist/config.json.
 """
 from __future__ import annotations
 
@@ -40,9 +40,7 @@ from dictate import (CACHE_DIR, MODELS_DIR, SR, Segmenter, Transcriber, XTestTyp
 # so the in-process load right after is quick.
 PRECOMPILE = "import sys, openvino_genai as g; g.WhisperPipeline(sys.argv[1], sys.argv[2], CACHE_DIR=sys.argv[3])"
 
-CONFIG = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config")) / "whisper-live" / "config.json"
-CLIPS = Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local" / "share")) / "whisper-live" / "clips"
-LOCK = Path(os.environ.get("XDG_RUNTIME_DIR", "/tmp")) / "whisper-live.lock"
+from paths import CLIPS, CONFIG, LOCK, legacy_running, migrate  # noqa: E402
 DEFAULTS = {
     "model": "small-int8",
     "device": "CPU",
@@ -205,7 +203,7 @@ class Engine(threading.Thread):
                 self._state("loading", f"downloading {model}…")
             model_dir = resolve_model(model)
             device = pick_device(want)
-            CACHE_DIR.mkdir(exist_ok=True)
+            CACHE_DIR.mkdir(parents=True, exist_ok=True)
             t0 = time.time()
             with tempfile.TemporaryFile("w+") as errf:
                 proc = subprocess.Popen([sys.executable, "-c", PRECOMPILE, str(model_dir), device, str(CACHE_DIR)],
@@ -275,8 +273,8 @@ class Engine(threading.Thread):
                         self.cancel.clear()
                         seg.reset()
                         try:
-                            if os.environ.get("WHISPER_LIVE_FAKE_MIC"):  # tests: replay a file as the mic
-                                stream = FakeMic(os.environ["WHISPER_LIVE_FAKE_MIC"], audio_q)
+                            if os.environ.get("STENOGRAPHIST_FAKE_MIC"):  # tests: replay a file as the mic
+                                stream = FakeMic(os.environ["STENOGRAPHIST_FAKE_MIC"], audio_q)
                             else:
                                 stream = open_mic(sd, audio_q)
                             stream.start()
@@ -679,7 +677,7 @@ class App:
         self.menu = self._build_menu()
         self.overlay = Overlay(self)
         self.tray = XApp.StatusIcon()
-        self.tray.set_name("whisper-live")
+        self.tray.set_name("stenographist")
         self.tray.set_secondary_menu(self.menu)
         try:
             self.tray.connect("activate", lambda *_: self.toggle())
@@ -876,7 +874,7 @@ class App:
             self.listening = False
         icon, _c, label = STATE_UI[state]
         self.tray.set_icon_name(icon)
-        self.tray.set_tooltip_text(f"whisper-live — {label}" + (f"\n{detail}" if detail else ""))
+        self.tray.set_tooltip_text(f"Stenographist — {label}" + (f"\n{detail}" if detail else ""))
         self.overlay.set_state(state, detail)
         self._sync_toggle()
         self._update_overlay_visibility()
@@ -906,7 +904,24 @@ class App:
             self.overlay.show_for(4)
 
 
+def old_app_running() -> bool:
+    """The app's previous version (named whisper-live) is still running: say so instead of fighting it over the
+    hotkeys and the mic. Its settings and clips move over once it has quit."""
+    if not legacy_running():
+        return False
+    msg = "The old Whisper Live is still running.\nQuit it from its tray menu, then start Stenographist again."
+    print(msg, file=sys.stderr)
+    d = Gtk.MessageDialog(message_type=Gtk.MessageType.INFO, buttons=Gtk.ButtonsType.OK, text="Stenographist")
+    d.format_secondary_text(msg)
+    d.set_position(Gtk.WindowPosition.CENTER)
+    d.run()
+    return True
+
+
 def main() -> None:
+    if old_app_running():
+        return
+    migrate(log)
     lock = open(LOCK, "a+")
     try:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -915,7 +930,7 @@ def main() -> None:
         pid = lock.read().strip()
         if pid.isdigit():
             os.kill(int(pid), signal.SIGUSR2)  # ask the running instance to show itself
-        print("whisper-live is already running", file=sys.stderr)
+        print("Stenographist is already running", file=sys.stderr)
         return
     lock.seek(0)
     lock.truncate()

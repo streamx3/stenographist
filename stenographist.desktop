@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Stenographist
+GenericName=Voice dictation
+Comment=Speak Ukrainian or English and have it typed into the focused window (Alt+F6)
+Exec=stenographist
+Icon=audio-input-microphone
+Terminal=false
+Categories=Utility;Accessibility;
+Keywords=dictation;speech;voice;whisper;transcribe;stenographer;
+StartupNotify=false
